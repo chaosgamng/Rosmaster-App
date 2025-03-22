@@ -1,0 +1,9 @@
+*/*.png
+*/*.swp
+*/*.pyc
+*/*.pth
+*/*.csv
+*/*.mp4
+*/*.pt
+*/*.so
+rosmaster/.venv/*

@@ -1,0 +1,11 @@
+In terminal 1
+
+bash ~/run_docker.sh 
+ros2 launch yahboomcar_bringup yahboomcar_bringup_X3_launch.py
+
+In terminal 2
+
+python /home/jetson/Rosmaster-App/rosmaster/joystick_rosmaster.py
+
+
+(have fun)
