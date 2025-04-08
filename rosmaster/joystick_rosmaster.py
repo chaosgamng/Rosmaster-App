@@ -20,10 +20,9 @@ class Rosmaster_Joystick(object):
         self.__debug = debug
         self.__js_id = int(js_id)
         self.__js_isOpen = False
-        self.__robot = Rosmaster()
+        self.__robot = robot
         self.__car_type = 1
         self.__car_type = self.__robot.CARTYPE_X3
-        self.cam = Rosmaster_Camera(video_id=0x50, debug=False)
 
         self.STATE_OK = 0
         self.STATE_NO_OPEN = 1
@@ -42,19 +41,16 @@ class Rosmaster_Joystick(object):
 
 
         self.__MAX_SPEED = {
-            "X3_X": 1.0,
+            "X3_X": 0.1,
             "X3_Y": 1.0,
             "X3_Z": 5.0,
-            "X3PLUS_X": 0.7,
-            "X3PLUS_Y": 0.7,
+            "X3PLUS_X": 0.1,
+            "X3PLUS_Y": 0.1,
             "X3PLUS_Z": 3.2,
-            "R2_X": 1.0,
+            "R2_X": 0.1,
             "R2_Y": 1.0,
             "R2_Z": 5.0,
-        }
-
-        self.start_camera_capture(self)
-        
+        }        
 
         # Find the joystick device.
         print('Joystick Available devices:')
@@ -126,6 +122,9 @@ class Rosmaster_Joystick(object):
             0x0207: 'WSAD_UP_DOWN',
         }
 
+    def get_speed(self):
+        return [self.__speed_x, self.__speed_y, self.__speed_z]
+    
     def __del__(self):
         if self.__js_isOpen:
             self.__jsdev.close()
@@ -161,26 +160,7 @@ class Rosmaster_Joystick(object):
     #             time.sleep(1)
 
     
-    # Function to capture an image
-    def capture_image(self, camera, interval=1):
-        filepath = './images/'
-        global num
-        while True:
-            success, frame = camera.get_frame()
-            if success:
-                # arr = np.asarray(frame)
-                values = self.__robot.get_motion_data()
-                cv2.imwrite(filepath + 'image-' + str(num) + '_' + str(values[0]) + '_' + str(values[1]) + '_' + str(values[2]) + '.png', frame)
-                num+=1
-                time.sleep(1)
-
-
-    # Function to start the camera capture in a separate thread
-    def start_camera_capture(self):
-        # Start the image capture in a separate thread
-        capture_thread = threading.Thread(target=self.capture_image, args=(self,self.cam, 1))
-        capture_thread.daemon = True  # This makes the thread exit when the program finishes
-        capture_thread.start()
+    
 
     def my_map(self, x, in_min, in_max, out_min, out_max):
         return (out_max - out_min) * (x - in_min) / (in_max - in_min) + out_min
@@ -200,6 +180,8 @@ class Rosmaster_Joystick(object):
                 self.__speed_y = value * self.__MAX_SPEED["X3PLUS_Y"] * self.__speed_ctrl_xy
             else:
                 return
+            self.__speed_y = self.__speed_y * 0.3
+            self.__speed_z = self.__speed_z * 0.3
             self.__robot.set_car_motion(self.__speed_x, self.__speed_y, self.__speed_z)
 
         elif name == 'RK1_UP_DOWN':
@@ -208,11 +190,14 @@ class Rosmaster_Joystick(object):
             if self.__car_type == self.__robot.CARTYPE_R2:
                 self.__speed_x = value * self.__MAX_SPEED["R2_X"] * self.__speed_ctrl_xy
             elif self.__car_type == self.__robot.CARTYPE_X3:
-                self.__speed_x = value * self.__MAX_SPEED["X3_Y"] * self.__speed_ctrl_xy
+                self.__speed_x = value * self.__MAX_SPEED["X3_Y"] * self.__speed_ctrl_xy 
             elif self.__car_type == self.__robot.CARTYPE_X3_PLUS:
-                self.__speed_x = value * self.__MAX_SPEED["X3PLUS_Y"] * self.__speed_ctrl_xy
+                self.__speed_x = value * self.__MAX_SPEED["X3PLUS_Y"] * self.__speed_ctrl_xy 
             else:
                 return
+            self.__speed_x = self.__speed_x * 0.3
+            self.__speed_y = self.__speed_y * 0.3
+            self.__speed_z = self.__speed_z * 0.3
             self.__robot.set_car_motion(self.__speed_x, self.__speed_y, self.__speed_z)
 
         elif name == 'RK2_LEFT_RIGHT':
@@ -227,6 +212,8 @@ class Rosmaster_Joystick(object):
                 self.__speed_z = value * self.__MAX_SPEED["X3PLUS_Z"] * self.__speed_ctrl_z
             else:
                 return
+            self.__speed_y = self.__speed_y * 0.3
+            self.__speed_z = self.__speed_z * 0.3
             self.__robot.set_car_motion(self.__speed_x, self.__speed_y, self.__speed_z)
 
         elif name == 'RK2_UP_DOWN':
@@ -363,6 +350,27 @@ class Rosmaster_Joystick(object):
     def update_cartype(self, car_type):
         self.__car_type = car_type
 
+g_camera = Rosmaster_Camera(video_id=0x50, debug=False)
+g_camera_type = g_camera.TYPE_DEPTH_CAMERA
+g_camera_state = 0
+global g_camera_usb
+robot = Rosmaster()
+
+# Function to capture an image
+def capture_image(camera, robot):
+    filepath = '/home/jetson/images/'
+    global num
+    while True:
+        
+        success, frame = camera.get_frame()
+        # print(success)
+        if success:
+            print('here')
+            values = js.get_speed()
+            if not cv2.imwrite(filepath + 'image-' + str(num) + '_' + str(values[0]) + '_' + str(values[1]) + '_' + str(values[2]) + '.png', frame):
+                raise Exception("Could not write image")
+            num+=1
+            time.sleep(0.33)
 
 if __name__ == '__main__':
     g_debug = True
@@ -371,16 +379,26 @@ if __name__ == '__main__':
             g_debug = True
     print("debug=", g_debug)
 
+  
     # g_bot = Rosmaster(com='/dev/ttyUSB0', debug=g_debug)
-    js = Rosmaster_Joystick(None, debug=g_debug)
+    js = Rosmaster_Joystick(robot, debug=g_debug)
+    
+    # THIS WAS USED TO CAPTURE DATA FOR MODEL
+    capture_thread = threading.Thread(target=capture_image, args=(g_camera, js))
+    capture_thread.daemon = True  # This makes the thread exit when the program finishes
+    capture_thread.start()
+
     try:
         while True:
             state = js.joystick_handle()
             if state != js.STATE_OK:
                 if state == js.STATE_KEY_BREAK:
+                    robot.set_car_motion(0,0,0)
                     break
                 time.sleep(1)
                 js.reconnect()
+        capture_thread.join()
     except KeyboardInterrupt:
+        robot.set_car_motion(0,0,0)
         pass
     del js
